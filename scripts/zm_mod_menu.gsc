@@ -49,6 +49,7 @@
 #using script_3b3991e0b89ff57b;
 // blueprint loot id -> base weapon loot id (namespace_e7560f700c901627): wonder weapon camo from the classes
 #using script_64d6db6054238125;
+#using script_18317bad0c071e03;
 
 #namespace zm_mod_menu;
 
@@ -827,6 +828,7 @@ function menu_build_pages()
         [ "Rampage Inducer", 4, "rampage" ],
         [ "Start Boss Fight", 5, "boss_fight" ],
         [ "Finish Boss Fight", 5, "boss_finish" ],
+        [ "Call Exfil", 5, "exfil" ],
         [ "Skip to EE step", 10, "ui_ee_step", 0 ],
         [ "Restart Map", 5, "map_restart" ],
         [ "Mystery box", 2, "Box" ],
@@ -5600,6 +5602,10 @@ function menu_action( action_id )
     {
         menu_tip_action( action_id, menu_finish_boss_fight() );
     }
+    else if ( action_id == "exfil" )
+    {
+        menu_tip_action( action_id, menu_call_exfil() );
+    }
     else if ( action_id == "map_restart" )
     {
         if ( menu_is_host() )
@@ -7633,6 +7639,26 @@ function menu_coop_pap( value )
     self.zmm.coop_pap_busy = 1;
     self menu_pap( value, 1 );
     self.zmm.coop_pap_busy = 0;
+}
+
+// what the game does at the end of round 10, 15, 20...: lights the exfil radio for 120 s, without the round check
+function menu_call_exfil()
+{
+    // no exfil sites on this map or mode, or an exfil is already running
+    if ( !isdefined( level.var_e584ab91aed38e8c ) || isdefined( level.var_c7e360f994ad771b ) )
+    {
+        return 0;
+    }
+    ok = 0;
+    foreach ( site in level.var_e584ab91aed38e8c )
+    {
+        if ( isdefined( site.var_4e22658e2bd48b82 ) && isdefined( site.var_4e22658e2bd48b82.var_4cf63ec91b753a3c ) )
+        {
+            site.var_4e22658e2bd48b82 thread zm_exfil::function_21a86762c018a414( site, 120 );
+            ok = 1;
+        }
+    }
+    return ok;
 }
 
 // shortcut: revives a downed player only, a dead spectator is not brought back; upgrade once the zombies respawn call is known

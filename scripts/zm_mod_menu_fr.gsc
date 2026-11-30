@@ -105,6 +105,7 @@ autoexec fr_init()
     t[ "Field of view" ] = "Champ de vision";
     t[ "Fight the wind" ] = "Contre le vent";
     t[ "Finish Boss Fight" ] = "Terminer le combat de boss";
+    t[ "Call Exfil" ] = "Appeler l'exfil";
     t[ "Fire sale" ] = "Soldes";
     t[ "Fireworks" ] = "Feux d'artifice";
     t[ "Float zombies up" ] = "Faire flotter les zombies";
