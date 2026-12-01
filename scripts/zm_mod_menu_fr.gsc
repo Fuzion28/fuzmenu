@@ -371,6 +371,7 @@ autoexec fr_init()
     t[ "Stack on last" ] = "Empiler sur le dernier";
     t[ "Stairs" ] = "Escalier";
     t[ "Start Boss Fight" ] = "Lancer le combat de boss";
+    t[ "Boss rush (Rex)" ] = "Boss rush (Rex)";
     t[ "Start logo" ] = "Logo au demarrage";
     t[ "Start speedrun" ] = "Lancer le speedrun";
     t[ "Stop animations" ] = "Arreter les animations";

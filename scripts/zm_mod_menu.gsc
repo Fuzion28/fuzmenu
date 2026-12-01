@@ -50,6 +50,7 @@
 // blueprint loot id -> base weapon loot id (namespace_e7560f700c901627): wonder weapon camo from the classes
 #using script_64d6db6054238125;
 #using script_18317bad0c071e03;
+#using script_3ca070ee1ba8337c;
 
 #namespace zm_mod_menu;
 
@@ -827,6 +828,7 @@ function menu_build_pages()
         [ "Open all doors", 5, "open_doors" ],
         [ "Rampage Inducer", 4, "rampage" ],
         [ "Start Boss Fight", 5, "boss_fight" ],
+        [ "Boss rush (Rex)", 5, "boss_rush" ],
         [ "Finish Boss Fight", 5, "boss_finish" ],
         [ "Call Exfil", 5, "exfil" ],
         [ "Skip to EE step", 10, "ui_ee_step", 0 ],
@@ -5598,6 +5600,15 @@ function menu_action( action_id )
     {
         menu_tip_action( action_id, menu_start_boss_fight() );
     }
+    else if ( action_id == "boss_rush" )
+    {
+        ok = isdefined( level.mapname ) && level.mapname == "zm_sat_scarab";
+        if ( ok )
+        {
+            self thread menu_boss_rex();
+        }
+        menu_tip_action( action_id, ok );
+    }
     else if ( action_id == "boss_finish" )
     {
         menu_tip_action( action_id, menu_finish_boss_fight() );
@@ -7054,7 +7065,7 @@ function menu_boss_followup( map )
     self endon( "disconnect" );
     if ( map == "zm_sat_scarab" )
     {
-        self menu_boss_rex();
+        self menu_boss_rex_main();
         return;
     }
     if ( map != "zm_sat_firefly" && map != "zm_sat_hornet" )
@@ -7134,6 +7145,29 @@ function menu_boss_rex()
     self function_a544338816001600( ( 298.5, -3981, 1964 ) );
     self function_29137e613a12a41f( ( 0, 182, 0 ) );
     self iprintlnbold( "^3Boss: click the shelf" );
+}
+
+// Rex main quest boss: the map's own "natural" skip to the fight (open the map, wait the PaP quest end state, jump the quest to enter_boss_fight, players on the arena lift)
+function menu_boss_rex_main()
+{
+    if ( !namespace_60b3bdcc70f79fc6::function_f0bb112fe637e41c( "open_sesame" ) )
+    {
+        namespace_a1db93989e602280::open_sesame();
+        wait 2;
+    }
+    for ( i = 0; i < 20 && !namespace_60b3bdcc70f79fc6::function_f0bb112fe637e41c( "papq_final_state_set" ); i++ )
+    {
+        wait 0.5;
+    }
+    zm_quest::function_11b75e2232ce3d4( [ "enter_boss_fight", 0 ] );
+    tiles = function_5aa6763dda3aad84( "bf_lift_tile", "targetname" );
+    foreach ( i, player in level.players )
+    {
+        if ( isdefined( tiles[ i ] ) && isdefined( player ) && player.sessionstate == "playing" )
+        {
+            player function_a544338816001600( tiles[ i ].origin + ( 0, 0, 60 ) );
+        }
+    }
 }
 
 // map-only types stay refused elsewhere: spawning one its map doesn't load is untested
