@@ -3163,9 +3163,80 @@ function menu_sr_tessie()
         level thread zm_quest::function_80abdea0cd4c89a7( #"hash_be480f8c1344afa8", #"hash_6dcaf3e883539a32" );
         return;
     }
+    if ( sr.ee_step === #"TME_collection" )
+    {
+        // the wisp drive waits on level.europa: Klaus only spawns (activated) once his unlock quest is skipped through
+        level thread zm_quest::function_80abdea0cd4c89a7( #"hash_29e7a4529a5615ed", #"hash_38bae356eec4cb7b" );
+        wait 1;
+        menu_sr_finish_quest( #"hash_29e7a4529a5615ed", "sr_klaus_done" );
+        level thread menu_sr_wisp_drive_ready();
+    }
     level thread zm_quest::function_80abdea0cd4c89a7( #"hash_be480f8c1344afa8", #"hash_173b93792d622394" );
     wait 1;
     menu_sr_finish_quest( #"hash_be480f8c1344afa8", "upgraded_pluto_to_stage_4" );
+}
+
+// wisp drive setup, done the way the step's own skip/devgui paths do it: pick Klaus's death whistle up,
+// skip his activation and walk (fmq_skip_final), then force-start the drive so the wisps spawn around Tessie
+function menu_sr_wisp_drive_ready()
+{
+    while ( !isdefined( level.var_2b5fa68e6a533218 ) )
+    {
+        wait 0.5;
+    }
+    mq = level.var_2b5fa68e6a533218;
+    mq utility::ent_flag_wait( "fmq_d_w_spawned" );
+    wait 1;
+    mq utility::ent_flag_set( "fmq_skip_final" );
+    mq utility::ent_flag_set( "europa_reach_dest" );
+    // same as the whistle's pickup callback
+    mq utility::ent_flag_set( "fmq_d_w_pu" );
+    level utility::callsharedfunc( #"europa", #"hash_3ac6bb166921f4af", "fmq_d_w_pu" );
+    mq utility::ent_flag_wait( "is_all_tmes_orbiting" );
+    wait 1;
+    // same as the Tessie interact's forced path
+    level.var_9075568a1189c7c9 = 1;
+    mq utility::ent_flag_set( "is_step_5_active" );
+    mq notify( #"is_step_5_active" );
+    wait 3;
+    if ( isdefined( mq.var_af7565197778973a ) && mq.var_af7565197778973a.size > 0 )
+    {
+        return;
+    }
+    // no TMEs survived the skipped steps, so no wisps and the drive can't end. The boss step's own setup
+    // takes whoever rides Tessie (her occupant list) into the arena: once everyone gets in, jump to that step
+    tessie = level.var_b96db0666a9817b1;
+    iprintlnbold( "^3Get in Tessie to go to the boss fight" );
+    while ( !menu_sr_all_in_tessie( tessie ) )
+    {
+        wait 0.5;
+    }
+    level thread zm_quest::function_80abdea0cd4c89a7( #"hash_3f649ec0d0d43e11", #"hash_58856a1155dbeffd" );
+}
+
+function menu_sr_all_in_tessie( tessie )
+{
+    riders = tessie.var_3d7e2b000467372a;
+    if ( !isdefined( riders ) )
+    {
+        return false;
+    }
+    foreach ( player in level.players )
+    {
+        found = false;
+        foreach ( rider in riders )
+        {
+            if ( rider == player )
+            {
+                found = true;
+            }
+        }
+        if ( !found )
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 function menu_sr_has_ww( player )
@@ -5641,6 +5712,16 @@ function menu_action( action_id )
     else if ( action_id == "power" )
     {
         namespace_60b3bdcc70f79fc6::function_36488e0e5a90d20f( "power_on" );
+        if ( isdefined( level.mapname ) && level.mapname == "zm_sat_firefly" )
+        {
+            // Ashes powers each area on its own flag; same as the map's own power-all path
+            namespace_60b3bdcc70f79fc6::function_36488e0e5a90d20f( "power_on1" );
+            namespace_60b3bdcc70f79fc6::function_36488e0e5a90d20f( "power_on2" );
+            namespace_60b3bdcc70f79fc6::function_36488e0e5a90d20f( "power_on3" );
+            function_3695bad93de89a4b( "we_lgt_power_on_ashwood" );
+            function_3695bad93de89a4b( "we_lgt_power_on_cabin" );
+            function_3695bad93de89a4b( "we_lgt_power_on_farm" );
+        }
         menu_tip_action( action_id, 1 );
     }
     else if ( action_id == "open_doors" )
@@ -6788,11 +6869,6 @@ function menu_ee_run( split, step )
     sr.practice = split;
     // an extra step: the split's setup, jumping to that step instead of the split's
     sr.ee_step = step;
-    // Ashes wisp drive needs a fully upgraded Tessie: the game's own skip to it sets stage 4 the same way (her vehicle loop applies it)
-    if ( sr.map == "zm_sat_firefly" && step === #"TME_collection" && isdefined( level.var_b96db0666a9817b1 ) && !( level.var_b96db0666a9817b1.var_7493baa2cd62443 === 4 ) )
-    {
-        level.var_b96db0666a9817b1.var_e1230b4b12571ca0 = 4;
-    }
     menu_sr_split_quests();
     sr.ee_step = undefined;
     // a real run has them open by then, and the game's own step skip opens them too (Ashes: Tessie's wisp drive)
