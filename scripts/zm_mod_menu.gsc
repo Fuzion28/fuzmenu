@@ -3171,6 +3171,11 @@ function menu_sr_tessie()
         menu_sr_finish_quest( #"hash_29e7a4529a5615ed", "sr_klaus_done" );
         level thread menu_sr_wisp_drive_ready();
     }
+    // jumping the upgrade quest again re-runs its earlier steps and takes the turret back off
+    if ( isdefined( level.var_b96db0666a9817b1 ) && level.var_b96db0666a9817b1.var_7493baa2cd62443 === 4 )
+    {
+        return;
+    }
     level thread zm_quest::function_80abdea0cd4c89a7( #"hash_be480f8c1344afa8", #"hash_173b93792d622394" );
     wait 1;
     menu_sr_finish_quest( #"hash_be480f8c1344afa8", "upgraded_pluto_to_stage_4" );
@@ -3201,6 +3206,7 @@ function menu_sr_wisp_drive_ready()
     wait 3;
     if ( isdefined( mq.var_af7565197778973a ) && mq.var_af7565197778973a.size > 0 )
     {
+        level thread menu_sr_wisp_drive_retry( mq );
         return;
     }
     // no TMEs survived the skipped steps, so no wisps and the drive can't end. The boss step's own setup
@@ -3212,6 +3218,40 @@ function menu_sr_wisp_drive_ready()
         wait 0.5;
     }
     level thread zm_quest::function_80abdea0cd4c89a7( #"hash_3f649ec0d0d43e11", #"hash_58856a1155dbeffd" );
+}
+
+// a failed drive puts the start on cooldown until the round ends, then waits for Klaus's interact,
+// which the skip never sets up: start it again the same forced way once the cooldown is over
+function menu_sr_wisp_drive_retry( mq )
+{
+    level endon( #"game_ended" );
+    // a second skip starts another one
+    level notify( #"zmm_wisp_retry" );
+    level endon( #"zmm_wisp_retry" );
+    start = mq.var_7e11f868ba59df86;
+    while ( true )
+    {
+        while ( mq namespace_60b3bdcc70f79fc6::function_4cb8fa2ede0159a2( "is_step_5_active" ) )
+        {
+            wait 0.5;
+        }
+        wait 1;
+        // only the failure branch sets the cooldown; anything else is the drive done
+        if ( !start namespace_60b3bdcc70f79fc6::function_4cb8fa2ede0159a2( "is_on_cooldown" ) )
+        {
+            return;
+        }
+        iprintlnbold( "^3Wisp drive failed: it restarts at the end of the round" );
+        while ( start namespace_60b3bdcc70f79fc6::function_4cb8fa2ede0159a2( "is_on_cooldown" ) )
+        {
+            wait 0.5;
+        }
+        wait 1;
+        level.var_9075568a1189c7c9 = 1;
+        mq utility::ent_flag_set( "is_step_5_active" );
+        mq notify( #"is_step_5_active" );
+        wait 3;
+    }
 }
 
 function menu_sr_all_in_tessie( tessie )
