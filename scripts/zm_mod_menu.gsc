@@ -6788,6 +6788,11 @@ function menu_ee_run( split, step )
     sr.practice = split;
     // an extra step: the split's setup, jumping to that step instead of the split's
     sr.ee_step = step;
+    // Ashes wisp drive needs a fully upgraded Tessie: the game's own skip to it sets stage 4 the same way (her vehicle loop applies it)
+    if ( sr.map == "zm_sat_firefly" && step === #"TME_collection" && isdefined( level.var_b96db0666a9817b1 ) && !( level.var_b96db0666a9817b1.var_7493baa2cd62443 === 4 ) )
+    {
+        level.var_b96db0666a9817b1.var_e1230b4b12571ca0 = 4;
+    }
     menu_sr_split_quests();
     sr.ee_step = undefined;
     // a real run has them open by then, and the game's own step skip opens them too (Ashes: Tessie's wisp drive)
