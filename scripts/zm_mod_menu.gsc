@@ -1,5 +1,6 @@
 #using scripts\common\utility;
 #using scripts\common\weapon;
+#using scripts\common\vehicle;
 #using scripts\common\callbacks;
 #using scripts\common\status_effects\effect_charm;
 #using scripts\mp\zm\systems\zm_armor;
@@ -7421,17 +7422,28 @@ function menu_turncoat_manual( ai )
 
 function menu_spawn_tessie()
 {
-    if ( !utility::issharedfuncdefined( %"hash_62a07b56f29782f5", #"spawn" ) )
-    {
-        menu_tip_action( "tessie", 0 );
-        return;
-    }
+    veh = undefined;
     data = spawnstruct();
     data.origin = self.origin + ( 0, 0, 100 );
     data.angles = self getplayerangles();
     data.script_vehiclebundle = %"hash_62a07b56f29782f5";
     data.script_godmode = 1;
-    veh = utility::callsharedfunc( %"hash_62a07b56f29782f5", #"spawn", data, undefined );
+    if ( utility::issharedfuncdefined( %"hash_62a07b56f29782f5", #"spawn" ) )
+    {
+        veh = utility::callsharedfunc( %"hash_62a07b56f29782f5", #"spawn", data, undefined );
+    }
+    else
+    {
+        // only Ashes registers Tessie's spawn: elsewhere set her bundle up the way the fun vehicles do
+        if ( !vehicle::has_data( %"hash_62a07b56f29782f5" ) )
+        {
+            vehicle::generic_init( %"hash_62a07b56f29782f5" );
+        }
+        if ( vehicle::has_data( %"hash_62a07b56f29782f5" ) )
+        {
+            veh = vehicle::spawn( %"hash_62a07b56f29782f5", data );
+        }
+    }
     if ( !isdefined( veh ) )
     {
         menu_tip_action( "tessie", 0 );
