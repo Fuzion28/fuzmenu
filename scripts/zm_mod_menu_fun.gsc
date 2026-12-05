@@ -74,6 +74,7 @@ function fun_wait_menu()
     level callback::add( #"player_spawned", &fun_mode_respawn );
     level thread fun_round_watch();
     level thread fun_zone_keep();
+    level thread fun_opts_loop();
 }
 
 function fun_pages()
@@ -580,6 +581,10 @@ function fun_tough_div()
 
 function fun_sprint_from()
 {
+    if ( istrue( level.fun_o_spr ) )
+    {
+        return level.fun_o_spr;
+    }
     if ( istrue( level.fun_rule[ "spr20" ] ) )
     {
         return 20;
@@ -665,6 +670,10 @@ function fun_new_round()
     else if ( istrue( level.fun_rule[ "rest30" ] ) )
     {
         level thread fun_rest_break( 30 );
+    }
+    else if ( istrue( level.fun_o_rest ) )
+    {
+        level thread fun_rest_break( level.fun_o_rest );
     }
     if ( level.fun_mode == "rush" )
     {
@@ -2043,4 +2052,103 @@ function fun_veh( i )
     }
     level.fun_vehs[ level.fun_vehs.size ] = self.zmm.fun_v;
     self [[ level.zmm_notify_fn ]]( "Vehicle", 1 );
+}
+
+// Settings > Debug > FUZMENU OPTIONS: the Lua page writes fuz_o_* dvars; a changed value is applied within a second
+function fun_opts_loop()
+{
+    level.fun_o_seen = [];
+    // create them up front so the settings page can write to them (Phantom does the same),
+    // from the last saved choice: the main menu cannot create them, they only exist once a match has run
+    nengine_store_load( "fuzopts", "options" );
+    foreach ( dv in [ "fuz_o_roul", "fuz_o_heal", "fuz_o_rest", "fuz_o_hs", "fuz_o_melee", "fuz_o_sprint", "fuz_o_tough", "fuz_o_cap", "fuz_o_zspeed" ] )
+    {
+        if ( !isdefined( getdvar( dv ) ) || getdvar( dv ) == "" )
+        {
+            level.fun_o_r = nengine_store_get( "fuzopts", dv );
+            setdvar( dv, isdefined( level.fun_o_r ) && level.fun_o_r != "" ? level.fun_o_r : "0" );
+        }
+    }
+    while ( !isdefined( level.players ) || level.players.size < 1 || !isdefined( level.players[ 0 ].zmm ) )
+    {
+        wait 1;
+    }
+    wait 6; // let the menu finish its own player setup first
+    for ( ;; )
+    {
+        fun_opts_tick();
+        wait 1;
+    }
+}
+
+// the dvar value, or undefined when it has not changed since last read
+function fun_opt( name, dv )
+{
+    level.fun_o_r = getdvar( dv );
+    if ( !isdefined( level.fun_o_r ) || level.fun_o_r == "" || ( isdefined( level.fun_o_seen[ name ] ) && level.fun_o_seen[ name ] == level.fun_o_r ) )
+    {
+        return undefined;
+    }
+    level.fun_o_seen[ name ] = level.fun_o_r;
+    nengine_store_set( "fuzopts", dv, level.fun_o_r );
+    nengine_store_save( "fuzopts", "options" );
+    return level.fun_o_r;
+}
+
+function fun_opts_tick()
+{
+    // locals of a 0-param function can read back undefined in Kronos (Phantom keeps these in level fields too)
+    level.fun_o_v = fun_opt( "roul", "fuz_o_roul" );
+    if ( isdefined( level.fun_o_v ) )
+    {
+        level.fun_rule[ "rgun" ] = level.fun_o_v == "1";
+    }
+    level.fun_o_v = fun_opt( "heal", "fuz_o_heal" );
+    if ( isdefined( level.fun_o_v ) )
+    {
+        level.fun_rule[ "heal" ] = level.fun_o_v == "1";
+    }
+    level.fun_o_v = fun_opt( "rest", "fuz_o_rest" );
+    if ( isdefined( level.fun_o_v ) )
+    {
+        level.fun_rule[ "rest10" ] = 0;
+        level.fun_rule[ "rest30" ] = 0;
+        level.fun_o_rest = int( level.fun_o_v );
+    }
+    // headshots only wins when both are on (with both, nothing could hurt a zombie)
+    level.fun_o_v = fun_opt( "hs", "fuz_o_hs" );
+    level.fun_o_v2 = fun_opt( "melee", "fuz_o_melee" );
+    if ( isdefined( level.fun_o_v ) || isdefined( level.fun_o_v2 ) )
+    {
+        level.fun_rule[ "hs" ] = getdvar( "fuz_o_hs" ) == "1";
+        level.fun_rule[ "melee" ] = getdvar( "fuz_o_melee" ) == "1" && !level.fun_rule[ "hs" ];
+    }
+    level.fun_o_v = fun_opt( "sprint", "fuz_o_sprint" );
+    if ( isdefined( level.fun_o_v ) )
+    {
+        level.fun_rule[ "spr20" ] = 0;
+        level.fun_rule[ "spr40" ] = 0;
+        level.fun_o_spr = int( level.fun_o_v );
+        if ( !level.fun_o_spr )
+        {
+            fun_sprint_clear();
+        }
+    }
+    level.fun_o_v = fun_opt( "tough", "fuz_o_tough" );
+    if ( isdefined( level.fun_o_v ) )
+    {
+        level.fun_rule[ "t2" ] = level.fun_o_v == "2";
+        level.fun_rule[ "t5" ] = level.fun_o_v == "5";
+        level.fun_rule[ "t10" ] = level.fun_o_v == "10";
+    }
+    level.fun_o_v = fun_opt( "cap", "fuz_o_cap" );
+    if ( isdefined( level.fun_o_v ) )
+    {
+        level.players[ 0 ] [[ level.zmm_zcap_fn ]]( "zombie_cap", int( level.fun_o_v ) );
+    }
+    level.fun_o_v = fun_opt( "zspeed", "fuz_o_zspeed" );
+    if ( isdefined( level.fun_o_v ) )
+    {
+        level [[ level.zmm_zspeed_fn ]]( level.fun_o_v == "off" || level.fun_o_v == "0" ? "" : level.fun_o_v );
+    }
 }

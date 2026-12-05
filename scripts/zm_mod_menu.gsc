@@ -102,6 +102,7 @@ autoexec init()
     level.zmm_cl = [];
     menu_build_pages();
     level.zmm_add_page = &menu_add_page;
+    level.zmm_insert_fn = &menu_insert_items;
     // shared helpers for the extension files (they cannot #using this script)
     level.zmm_notify_fn = &menu_notify;
     level.zmm_jump_round_fn = &menu_jump_round;
@@ -112,6 +113,8 @@ autoexec init()
     level.zmm_teleport_fn = &menu_do_teleport;
     level.zmm_nav_point_fn = &menu_nav_point;
     level.zmm_zm_build_fn = &menu_zm_build;
+    level.zmm_zspeed_fn = &menu_zombie_speed;
+    level.zmm_zcap_fn = &menu_zombie_option;
     level.zmm_gg_read_fn = &menu_gg_read;
     level.zmm_gg_apply_fn = &menu_gg_apply;
     level.zmm_give_wonder_fn = &menu_give_wonder;
@@ -630,7 +633,6 @@ function menu_build_pages()
         [ "No scrap", 4, "cl_salvage" ],
         [ "One-hit wonder weapons", 4, "cl_ww" ],
         [ "Double Tap 2.0 (2 bullets)", 4, "cl_dtap" ],
-        [ "Zombies in a line (training)", 4, "no_spread" ],
         [ "Running zombies", 4, "cl_run" ],
         [ "Back", 1, "" ]
     ] );
@@ -684,9 +686,7 @@ function menu_build_pages()
         [ "Zombies per round", 2, "ZombieCount" ],
         [ "Spawn rate", 2, "SpawnRate" ],
         [ "Force spawn here", 5, "force_spawn" ],
-        [ "Add a spawn point", 5, "spawn_pt_set" ],
-        [ "Spawn at placed point", 4, "spawn_pt" ],
-        [ "Clear spawn points", 5, "spawn_pt_clear" ],
+        [ "Zombies map (Map Builder)", 2, "MbMain" ],
         [ "Can zombies reach here?", 5, "nav_test" ],
         [ "Custom waves", 2, "ArsWave" ],
         [ "Detected types", 2, "ArsDetect" ],
@@ -704,7 +704,6 @@ function menu_build_pages()
 
     menu_add_page( "ZSpawn", "SPAWN A ZOMBIE", [
         [ "Spawn as ally", 4, "spawn_ally" ],
-        [ "Remove allies", 10, "ars_unally", 0 ],
         [ "Regular zombies", 2, "ZSpawnBase" ],
         [ "Specials", 2, "ZSpawnSpecial" ],
         [ "Elites", 2, "ZSpawnElite" ],
@@ -843,9 +842,9 @@ function menu_build_pages()
         [ "Props", 2, "ForgeDeco" ],
         [ "Machines", 2, "ForgeMach" ],
         [ "Teleporter (place 2)", 9, "forge", 114 ],
-        [ "Adjust last", 2, "ForgeEdit" ],
+        [ "Adjust last placed", 2, "ForgeEdit" ],
         [ "Save", 2, "ForgeSave" ],
-        [ "Delete last", 9, "forge", 13 ],
+        [ "Delete last placed", 9, "forge", 13 ],
         [ "Delete all", 9, "forge", 9 ],
         [ "Back", 1, "" ]
     ] );
@@ -1059,6 +1058,38 @@ function menu_bo6_page( id, title, refs )
     }
     items[ items.size ] = [ "Back", 1, "" ];
     menu_add_page( id, title, items );
+}
+
+// extension files: adds rows to an existing page, right after the row labelled after, else before its last row (Back / Close)
+function menu_insert_items( id, items, after )
+{
+    if ( !isdefined( level.zmm_pages[ id ] ) )
+    {
+        return;
+    }
+    old = level.zmm_pages[ id ].items;
+    at = old.size - 1;
+    for ( i = 0; isdefined( after ) && i < old.size; i++ )
+    {
+        if ( old[ i ][ 0 ] == after )
+        {
+            at = i + 1;
+        }
+    }
+    list = [];
+    for ( i = 0; i < at; i++ )
+    {
+        list[ list.size ] = old[ i ];
+    }
+    foreach ( entry in items )
+    {
+        list[ list.size ] = entry;
+    }
+    for ( i = at; i < old.size; i++ )
+    {
+        list[ list.size ] = old[ i ];
+    }
+    menu_add_page( id, level.zmm_pages[ id ].title, list );
 }
 
 function menu_add_page( id, title, items )
@@ -1597,6 +1628,11 @@ function menu_welcome()
 {
     // spawn happens during the intro, and the intro teleports the player: wait for real walking
     // (small steps several ticks in a row) or a button press
+    if ( menu_is_host() && menu_toggle_state( "start_logo" ) )
+    {
+        // zm_mod_menu_post.lua plays the loading screen from "L|<theme>|<1 = aim + knife, 0 = Insert>"
+        setdvar( @"zmm_logo", "L|" + self.zmm.theme + "|" + ( menu_toggle_state( "aim_melee" ) || istrue( self function_7cab310f9d8209c9() ) ? "1" : "0" ) );
+    }
     prev = self.origin;
     steps = 0;
     for ( i = 0; i < 600 && steps < 5; i++ )
@@ -1630,8 +1666,9 @@ function menu_welcome()
     }
     if ( menu_is_host() && menu_toggle_state( "start_logo" ) )
     {
-        // zm_mod_menu_post.lua shows images/fuzmenu_logo.png once when this turns "1"
-        setdvar( @"zmm_logo", "1" );
+        hint = menu_toggle_state( "aim_melee" ) || istrue( self function_7cab310f9d8209c9() ) || !menu_is_host() ? "1" : "0";
+        // "R|<theme>|<1 = aim + knife, 0 = Insert>": the loading screen fills up and shows how to open the menu
+        setdvar( @"zmm_logo", "R|" + self.zmm.theme + "|" + hint );
     }
     hint = menu_toggle_state( "aim_melee" ) || istrue( self function_7cab310f9d8209c9() ) || !menu_is_host() ? level.zmm_hint : "Insert to open";
     if ( isdefined( level.zmm_hud_splash ) )
@@ -1641,12 +1678,12 @@ function menu_welcome()
     }
     else
     {
-        // the start logo already shows the name
-        if ( !( menu_is_host() && menu_toggle_state( "start_logo" ) ) )
+        // the loading screen already shows the name and how to open the menu
+        if ( !( menu_is_host() && menu_toggle_state( "start_logo" ) && getdvar( @"zmm_lua" ) == "1" ) )
         {
             self iprintlnbold( "^5" + level.zmm_name );
+            self iprintln( hint );
         }
-        self iprintln( hint );
     }
 }
 
@@ -2072,7 +2109,7 @@ function menu_apply_toggle( key )
             state.spawn_pt_loop = 1;
             self thread menu_spawn_pt_loop();
         }
-        return !on || isdefined( level.zmm_spawn_pts ) || isdefined( level.zmm_windows );
+        return !on || isdefined( level.zmm_windows );
     }
     if ( key == "no_spread" )
     {
@@ -3929,22 +3966,13 @@ function menu_armor_wall_hint( usable, player )
 
 function menu_spawn_pt_count()
 {
-    return ( isdefined( level.zmm_spawn_pts ) ? level.zmm_spawn_pts.size : 0 ) + ( isdefined( level.zmm_windows ) ? level.zmm_windows.size : 0 );
+    return isdefined( level.zmm_windows ) ? level.zmm_windows.size : 0;
 }
 
-// each new zombie goes to a random placed point or Forge window
+// each new zombie goes to a random Forge window
 function menu_spawn_pt_send( ai )
 {
     level.zmm_spawn_i = randomint( menu_spawn_pt_count() );
-    if ( isdefined( level.zmm_spawn_pts ) )
-    {
-        if ( level.zmm_spawn_i < level.zmm_spawn_pts.size )
-        {
-            ai forceteleport( level.zmm_spawn_pts[ level.zmm_spawn_i ], level.zmm_spawn_angs[ level.zmm_spawn_i ] );
-            return;
-        }
-        level.zmm_spawn_i = level.zmm_spawn_i - level.zmm_spawn_pts.size;
-    }
     // starts on the far side from the nearest player and crosses through the hole toward them
     window = level.zmm_windows[ level.zmm_spawn_i ];
     nearest = self;
@@ -5673,23 +5701,6 @@ function menu_action( action_id )
     {
         menu_tip_action( action_id, menu_nav_test() );
     }
-    else if ( action_id == "spawn_pt_set" )
-    {
-        if ( !isdefined( level.zmm_spawn_pts ) )
-        {
-            level.zmm_spawn_pts = [];
-            level.zmm_spawn_angs = [];
-        }
-        level.zmm_spawn_angs[ level.zmm_spawn_pts.size ] = ( 0, self getplayerangles()[ 1 ], 0 );
-        level.zmm_spawn_pts[ level.zmm_spawn_pts.size ] = self.origin;
-        menu_tip_action( action_id, 1 );
-    }
-    else if ( action_id == "spawn_pt_clear" )
-    {
-        level.zmm_spawn_pts = undefined;
-        level.zmm_spawn_angs = undefined;
-        menu_tip_action( action_id, 1 );
-    }
     else if ( action_id == "force_spawn" )
     {
         menu_tip_action( action_id, menu_force_spawn_zone() );
@@ -7333,6 +7344,10 @@ function menu_spawn_type( aitype )
         return menu_spawn_agent( aitype, origin );
     }
     agent = agent_manager::spawn_agent( aitype, origin, self getplayerangles(), isdefined( level.zombie_team ) ? level.zombie_team : "team_two_hundred" );
+    if ( isdefined( agent ) )
+    {
+        agent.zmm_spawned = 1;
+    }
     return isdefined( agent ) && isalive( agent );
 }
 
@@ -7356,6 +7371,7 @@ function menu_spawn_agent( aitype, origin )
         return 0;
     }
     agent.ars_owner = self;
+    agent.zmm_spawned = 1;
     menu_turncoat( agent );
     return 1;
 }
@@ -8301,6 +8317,25 @@ function menu_reset_mods()
         }
         state.toggles[ key ] = 0;
         menu_apply_toggle( key );
+    }
+    // extension toggles that are on get toggled off; skipped: boss design settings, wave size choice, map layout setting
+    if ( !isdefined( level.zmm_ext_on ) )
+    {
+        return;
+    }
+    foreach ( page in level.zmm_pages )
+    {
+        foreach ( entry in page.items )
+        {
+            if ( entry[ 1 ] != 11 || entry[ 2 ] == "bc" || entry[ 2 ] == "ars_wave_size" || entry[ 3 ] === "keep" || !isdefined( level.zmm_ext_on[ entry[ 2 ] ] ) || !isdefined( level.zmm_ext[ entry[ 2 ] ] ) )
+            {
+                continue;
+            }
+            if ( self [[ level.zmm_ext_on[ entry[ 2 ] ] ]]( entry[ 3 ] ) )
+            {
+                self [[ level.zmm_ext[ entry[ 2 ] ] ]]( entry[ 3 ] );
+            }
+        }
     }
 }
 

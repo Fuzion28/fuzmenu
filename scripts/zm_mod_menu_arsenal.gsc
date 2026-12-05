@@ -659,6 +659,7 @@ function ars_spawn_one( type, team, near, far )
         return undefined;
     }
     level.ars_good[ type ] = 1;
+    ai.zmm_spawned = 1;
     return ai;
 }
 

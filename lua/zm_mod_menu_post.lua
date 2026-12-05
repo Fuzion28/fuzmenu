@@ -562,32 +562,129 @@ local function animate()
     end
 end
 
--- start logo: the GSC sets zmm_logo to "1" once the host walks after the intro (Settings > Start logo)
--- fades in, stays about 3 s (ticks are ~16 ms), fades out; once per match
-local function startLogo()
-    if not S.logoAt then
-        if read("zmm_logo")~="1" then return end
-        local parent,mat=displayParent(),material("fuzmenu_logo")
-        if not parent or not mat then return end
-        S.logo=newElement("UIElement")
-        call(S.logo,"setPriority",1001);passive(S.logo);call(parent,"addElement",S.logo)
-        call(S.logo,"SetAnchorsAndPosition",.5,.5,.5,.5,-256,256,-470,-214)
-        call(rectangle(S.logo,0,0,512,256,0xffffff,1),"setImage",mat)
-        call(S.logo,"SetAlpha",0);call(S.logo,"SetAlpha",1,500)
-        S.logoAt=S.ticks
-    elseif S.logo and S.ticks-S.logoAt>250 then
-        pcall(call,S.logo,"closeTree");S.logo=nil
-    elseif S.logo and S.ticks-S.logoAt>190 and not S.logoOut then
-        call(S.logo,"SetAlpha",0,600);S.logoOut=true
+-- loading screen (Settings > Start logo). The GSC writes zmm_logo: "L|<theme>" from spawn (intro playing),
+-- "R|<theme>|<1 aim+knife / 0 Insert>" once the host walks. F U Z M E N U drop in one by one, a light
+-- ripples out from the centre letter while a segmented bar fills, then a glint sweeps the word,
+-- it says READY and how to open the menu, and slides up and away. Once per match. Ticks are ~16 ms.
+local WORD,SEGS,LW,LGAP,LH=("FUZMENU"),28,74,8,80
+local function mix(a,b,f)
+    local function ch(c,s) return math.floor(c/s)%256 end
+    local r=math.floor(ch(a,65536)+(ch(b,65536)-ch(a,65536))*f)
+    local g=math.floor(ch(a,256)+(ch(b,256)-ch(a,256))*f)
+    local bl=math.floor(ch(a,1)+(ch(b,1)-ch(a,1))*f)
+    return r*65536+g*256+bl
+end
+local function splashDrop()
+    if S.sp then pcall(call,S.sp.box,"closeTree") end
+    S.sp=nil
+end
+local function splashBuild(parent,theme)
+    local c1,c2=THEMES[theme+1] or THEMES[1],THEMES2[theme+1] or THEMES2[1]
+    local n=#WORD
+    local ww=n*LW+(n-1)*LGAP
+    local sp={c1=c1,c2=c2,t0=S.ticks,shown=0,letters={},segs={},ww=ww}
+    sp.box=newElement("UIElement")
+    call(sp.box,"setPriority",1200);passive(sp.box);call(parent,"addElement",sp.box)
+    call(sp.box,"SetAnchorsAndPosition",.5,.5,.5,.5,-ww/2,ww/2,-330,-170)
+    for k=1,n do
+        local x=(k-1)*(LW+LGAP)
+        local t=label(sp.box,x,-90,LW,LH,64,0xffffff,true)
+        call(t,"SetAlignment",1);call(t,"setText",WORD:sub(k,k))
+        call(t,"SetAlpha",0)
+        sp.letters[k]=t;sp.lx=sp.lx or {};sp.lx[k]=x
+    end
+    -- thin line under the word, drawn out from the centre
+    sp.line=rectangle(sp.box,ww/2,LH+6,0,2,c2,0.9)
+    -- segmented bar
+    local sw=(ww-(SEGS-1)*3)/SEGS
+    for k=1,SEGS do
+        local seg=rectangle(sp.box,(k-1)*(sw+3),LH+16,sw,8,0x1c2233,0.9)
+        sp.segs[k]=seg
+    end
+    sp.lit=0
+    sp.cap=label(sp.box,0,LH+32,ww,30,22,0xc9d1de)
+    call(sp.cap,"SetAlignment",1);call(sp.cap,"setText","loading menu")
+    sp.pct=label(sp.box,ww-60,LH+32,60,30,22,c2)
+    sp.glint=rectangle(sp.box,-40,-6,26,LH+12,0xffffff,0)
+    call(sp.box,"SetAlpha",1)
+    S.sp=sp
+end
+local function splash()
+    local v=read("zmm_logo") or ""
+    local state,theme,mode=v:match("^(%u)|(%d+)|?(%d*)$")
+    -- "" = the GSC reset it for a new match
+    if not state then splashDrop();S.spDone=nil;return end
+    if S.spDone then return end
+    -- only a fresh "L" starts it: a leftover "R" from the last match must not replay it
+    if not S.sp and state~="L" then S.spDone=true;return end
+    local parent=displayParent()
+    if not parent then return end
+    if not S.sp or S.spParent~=parent then splashDrop();S.spParent=parent;pcall(splashBuild,parent,tonumber(theme) or 0) end
+    local sp=S.sp
+    if not sp then return end
+    local age=S.ticks-sp.t0
+    -- intro: letters drop in 70 ms apart with a small overshoot, the line draws out from the centre
+    for k,t in ipairs(sp.letters) do
+        if age==(k-1)*4 then place(t,sp.lx[k],0,LW,LH,420,"outBack");call(t,"SetAlpha",0.35,300) end
+    end
+    if age==6 then place(sp.line,0,LH+6,sp.ww,2,600,"outCubic") end
+    -- the menu already works during "L", so the bar fills on its own in ~2.7 s
+    local target=math.min(1,age/160)
+    sp.shown=sp.shown+(target-sp.shown)*0.08
+    if target>=1 and sp.shown>0.995 then sp.shown=1 end
+    local lit=math.floor(sp.shown*SEGS+0.5)
+    for k=1,SEGS do
+        local on=k<=lit
+        local col=on and mix(sp.c1,sp.c2,(k-1)/(SEGS-1)) or 0x1c2233
+        -- the head segment blinks white while loading
+        if on and k==lit and sp.shown<1 and math.floor(S.ticks/12)%2==0 then col=0xffffff end
+        call(sp.segs[k],"SetRGB",col)
+    end
+    call(sp.pct,"setText",math.floor(sp.shown*100).."%")
+    if sp.shown<1 then
+        call(sp.cap,"setText","loading menu"..("."):rep(math.floor(S.ticks/20)%4))
+        -- ripple: every 1.3 s a light runs out from the centre letter to both ends
+        if age>30 then
+            local mid=(#WORD+1)/2
+            local p=((age-30)%80)
+            for k,t in ipairs(sp.letters) do
+                local d=p-math.abs(k-mid)*6
+                local w=(d>=0 and d<24) and math.sin(d/24*math.pi) or 0
+                call(t,"SetAlpha",0.35+0.65*w)
+                call(t,"SetRGB",mix(0xffffff,sp.c2,w))
+            end
+        end
+        return
+    end
+    if not sp.doneAt then
+        sp.doneAt=S.ticks
+        for k,t in ipairs(sp.letters) do
+            call(t,"SetAlpha",1,200);call(t,"SetRGB",mix(sp.c1,sp.c2,(k-1)/(#sp.letters-1)))
+        end
+        call(sp.line,"SetRGB",0xffffff)
+        place(sp.glint,-40,-6,26,LH+12);call(sp.glint,"SetAlpha",0.7)
+        place(sp.glint,sp.ww+14,-6,26,LH+12,550,"inOutQuadratic")
+        call(sp.pct,"setText","")
+        call(sp.cap,"setText","^2READY^7  -  "..(mode=="0" and "Insert to open" or "Aim + Knife to open  (LT + R3 / L2 + R3)"))
+    end
+    local held=S.ticks-sp.doneAt
+    if held==34 then call(sp.glint,"SetAlpha",0,120) end
+    if held==160 then
+        local ww=sp.ww
+        call(sp.box,"SetAnchorsAndPosition",.5,.5,.5,.5,-ww/2,ww/2,-380,-220,450,ease("inCubic"))
+        call(sp.box,"SetAlpha",0,450)
+    elseif held>195 then
+        splashDrop();S.spDone=true
     end
 end
 
 local function tick()
     S.ticks=S.ticks+1
     -- the GSC writes dvars every 50 ms at most: a third of the rate while closed; %3==1 keeps the %30==1 zmm_lua beat below
+    -- loading screen every tick: it animates frame by frame
+    if inMatch() then pcall(splash) end
     if not S.visible and S.ticks%3~=1 then return end
-    if not inMatch() then if S.frame then clear() end;S.hud=nil;S.hudText=nil;S.big=nil;S.bigText=nil;S.logo=nil;S.logoAt=nil;S.logoOut=nil;pcall(bossBar,"",true);pcall(typePrompt,false);return end
-    pcall(startLogo)
+    if not inMatch() then if S.frame then clear() end;S.hud=nil;S.hudText=nil;S.big=nil;S.bigText=nil;splashDrop();S.spDone=nil;S.spParent=nil;pcall(bossBar,"",true);pcall(typePrompt,false);return end
     -- tells the GSC this script runs, so it skips its own HUD
     if S.ticks%30==1 then
         local set=get(rawget(_G,"Dvar"),"SetDvarString")
